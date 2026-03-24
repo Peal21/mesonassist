@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Meson Assistant Pro v12.3 - Stable Engine</title>
+    
+    <!-- PWA & Fonts -->
+    <meta name="theme-color" content="#4f46e5">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind & Lucide Icons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; -webkit-tap-highlight-color: transparent; }
+        .neo-shadow { box-shadow: 0 20px 50px -10px rgba(79, 70, 229, 0.1); }
+        .glass-panel { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.5); }
+        .prescription-bg { background-color: #fff; background-image: linear-gradient(#f1f5f9 1px, transparent 1px); background-size: 100% 2.5rem; }
+        
+        /* Spinner */
+        @keyframes spin-slow { 100% { transform: rotate(360deg); } }
+        .loader-ring { border: 4px solid #e0e7ff; border-top: 4px solid #4f46e5; border-radius: 50%; width: 40px; height: 40px; animation: spin-slow 1s linear infinite; }
+        
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="pb-32 text-slate-800">
+
+    <!-- Device Auth Modal (First Time Password) -->
+    <div id="auth-modal" class="fixed inset-0 z-[200] bg-slate-900/95 backdrop-blur-xl flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full neo-shadow text-center">
+            <div class="w-16 h-16 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                <i data-lucide="lock" class="w-8 h-8"></i>
+            </div>
+            <h2 class="text-2xl font-black text-slate-800 mb-2">Security Check</h2>
+            <p class="text-slate-500 text-sm mb-6">Please enter the access password to use Meson Assistant Pro.</p>
+            <input type="password" id="app-password-input" placeholder="Enter password..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-center text-lg tracking-widest focus:ring-2 focus:ring-indigo-500 outline-none mb-4">
+            <button onclick="checkPassword()" class="w-full bg-slate-900 text-white font-bold py-4 rounded-xl hover:bg-indigo-600 transition-colors shadow-lg">Unlock Device</button>
+            <p id="auth-error" class="text-rose-500 text-xs font-bold mt-4 hidden">Incorrect password. Try again.</p>
+        </div>
+    </div>
+
+    <!-- Settings Modal (For API Key) -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-8 max-w-md w-full neo-shadow relative transform transition-all scale-95 opacity-0" id="settings-content">
+            <button onclick="toggleSettings()" class="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 bg-slate-50 rounded-full"><i data-lucide="x" class="w-5 h-5"></i></button>
+            <div class="flex items-center gap-3 mb-6">
+                <div class="p-3 bg-indigo-100 text-indigo-600 rounded-xl"><i data-lucide="key" class="w-6 h-6"></i></div>
+                <h2 class="text-xl font-bold">System Settings</h2>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Google Gemini API Key</label>
+                    <input type="password" id="api-key-input" placeholder="Enter your API key here (Optional)..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <p class="text-[10px] text-slate-400 mt-2">Leave empty to use Canvas auto-key, or enter your own key for external use. Saved locally.</p>
+                </div>
+                <button onclick="saveSettings()" class="w-full bg-indigo-600 text-white font-bold py-4 rounded-xl hover:bg-indigo-700 transition-colors">Save & Activate</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-40 glass-panel border-b border-slate-200 px-6 py-4 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-gradient-to-tr from-indigo-600 to-violet-500 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-200">
+                <i data-lucide="activity" class="text-white w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="font-black text-xl tracking-tight leading-none text-slate-900">Meson Pro</h1>
+                <div class="flex items-center gap-1.5 mt-0.5" id="network-status">
+                    <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                    <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Online / Ready</span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="toggleLanguage()" id="lang-btn" class="px-4 py-2 bg-white border border-slate-200 text-sm font-bold text-indigo-600 rounded-full hover:bg-indigo-50 transition-all shadow-sm">
+                EN
+            </button>
+            <button onclick="toggleSettings()" class="p-2.5 bg-white border border-slate-200 text-slate-600 rounded-full hover:bg-slate-50 transition-all shadow-sm">
+                <i data-lucide="settings" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto p-6 space-y-8">
+        
+        <!-- Welcome Banner -->
+        <section class="bg-slate-900 rounded-3xl p-8 text-white relative overflow-hidden neo-shadow">
+            <div class="relative z-10">
+                <h2 id="greeting" class="text-2xl font-bold mb-2">Clinical Dashboard</h2>
+                <p id="greeting-sub" class="text-slate-400 text-sm max-w-sm leading-relaxed">Advanced Long Case generation and MedEx/DIMS dictionary integrated.</p>
+            </div>
+            <i data-lucide="stethoscope" class="absolute -right-8 -bottom-8 w-48 h-48 text-slate-800 opacity-50 rotate-12"></i>
+        </section>
+
+        <!-- Offline/Online DIMS & MedEx Search -->
+        <section class="bg-white rounded-3xl p-6 border border-slate-200 neo-shadow">
+            <div class="flex items-center gap-3 mb-4">
+                <i data-lucide="book-open" class="w-5 h-5 text-indigo-500"></i>
+                <h3 id="drug-title" class="font-bold text-lg">MedEx & DIMS Directory</h3>
+            </div>
+            <div class="relative">
+                <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400"></i>
+                <input type="text" id="drug-search" oninput="handleDrugSearch()" placeholder="Search medicine to fetch details (e.g. Napa, Seclo)..." class="w-full bg-slate-50 border border-slate-200 rounded-2xl py-4 pl-12 pr-4 text-sm focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 outline-none transition-all">
+            </div>
+            <div id="drug-results" class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 hidden"></div>
+        </section>
+
+        <!-- Case Entry -->
+        <section class="bg-white rounded-3xl p-6 border border-slate-200 neo-shadow">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="file-text" class="w-5 h-5 text-indigo-500"></i>
+                    <h3 id="case-title" class="font-bold text-lg">Case Analysis</h3>
+                </div>
+                <button onclick="clearCase()" id="clear-btn" class="text-xs font-bold text-slate-400 hover:text-indigo-600 uppercase tracking-wider transition-colors"><i data-lucide="trash-2" class="w-4 h-4 inline-block mr-1"></i>Clear</button>
+            </div>
+            
+            <div class="relative mb-6">
+                <textarea id="case-input" placeholder="Type patient symptoms, history, or findings here..." class="w-full h-48 bg-slate-50 border border-slate-200 rounded-2xl p-5 text-slate-700 leading-relaxed focus:bg-white focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 outline-none transition-all resize-none"></textarea>
+                
+                <!-- Loading Overlay with Timer -->
+                <div id="loading-overlay" class="absolute inset-0 bg-white/90 backdrop-blur-sm rounded-2xl hidden flex-col items-center justify-center z-10">
+                    <div class="loader-ring mb-3"></div>
+                    <p id="loading-text" class="text-indigo-600 font-bold text-sm tracking-wide uppercase animate-pulse">Analyzing Case...</p>
+                    <p id="timer-display" class="text-xs text-slate-500 mt-2 font-mono font-bold bg-slate-100 px-3 py-1 rounded-full">Elapsed: 0s</p>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="document.getElementById('ocr-upload').click()" id="scan-btn-ui" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-4 rounded-2xl transition-colors flex items-center justify-center gap-2 border border-slate-200">
+                    <i data-lucide="camera" class="w-5 h-5"></i> Scan Report
+                </button>
+                <input type="file" id="ocr-upload" class="hidden" accept="image/*" onchange="processOCR(event)">
+                
+                <button id="action-btn" onclick="generateCase()" class="flex-[2] bg-slate-900 text-white hover:bg-indigo-600 font-bold py-4 rounded-2xl transition-colors flex items-center justify-center gap-2 shadow-lg shadow-slate-300">
+                    <i data-lucide="sparkles" class="w-5 h-5"></i> <span id="btn-text">Analyze & Prescribe</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Results Output -->
+        <section id="output-container" class="space-y-8 empty:hidden"></section>
+
+    </main>
+
+    <!-- Navigation -->
+    <nav class="fixed bottom-0 inset-x-0 bg-white/80 backdrop-blur-2xl border-t border-slate-100 px-12 py-8 z-50 flex justify-between items-end">
+        <button class="flex flex-col items-center gap-1 text-indigo-600 flex-1">
+            <i data-lucide="home" class="w-6 h-6"></i>
+            <span class="text-[10px] font-bold uppercase tracking-tighter">Home</span>
+        </button>
+
+        <div class="relative flex-1 flex flex-col items-center">
+            <button onclick="document.getElementById('ocr-upload').click()" class="w-24 h-24 bg-indigo-600 text-white rounded-full flex items-center justify-center fab-shadow hover:scale-110 active:scale-90 transition-all border-[8px] border-slate-50 mb-1">
+                <i data-lucide="scan-eye" class="w-10 h-10"></i>
+            </button>
+            <span class="text-[10px] font-black uppercase text-indigo-600 tracking-widest">Deep Scan</span>
+        </div>
+
+        <button class="flex flex-col items-center gap-1 text-slate-400 flex-1">
+            <i data-lucide="history" class="w-6 h-6"></i>
+            <span class="text-[10px] font-bold uppercase tracking-tighter">History</span>
+        </button>
+    </nav>
+
+    <script>
+        // Use environment auto API Key
+        const canvasApiKey = "";
+
+        // =========================================================================
+        // OFFLINE DATABASE (DIMS & HEURISTICS)
+        // =========================================================================
+        const offlineDrugDB = [
+            { brand: "Normal Saline (0.9%)", alternative_brands: "NS, 0.9% NaCl, Baby Saline", generic: "0.9% Sodium Chloride", moa: "Isotonic fluid and electrolyte replenishment.", use: "Dehydration, shock, hemorrhage, diluent for IV drugs." },
+            { brand: "DNS", alternative_brands: "Dextrose Normal Saline", generic: "5% Dextrose + 0.9% NaCl", moa: "Provides calories and replenishes Na+ and Cl-.", use: "Fluid loss with caloric deficit." },
+            { brand: "Napa", alternative_brands: "Ace, Reset, Xpa, Renova", generic: "Paracetamol", moa: "Inhibits prostaglandin synthesis centrally.", use: "Fever, mild to moderate pain." },
+            { brand: "Voltalin", alternative_brands: "Clofenac, A-Fenac, Diclofen", generic: "Diclofenac", moa: "Potent COX inhibitor.", use: "Severe joint pain, renal colic, acute gout." },
+            { brand: "Seclo", alternative_brands: "Losectil, Progut, Ome", generic: "Omeprazole", moa: "PPI; inhibits H+/K+ ATPase.", use: "GERD, PUD, GI bleeding." },
+            { brand: "Maxpro", alternative_brands: "Nexum, Emax, Opton", generic: "Esomeprazole", moa: "S-isomer PPI.", use: "Severe acidity, H. Pylori eradication." },
+            { brand: "Motigut", alternative_brands: "Deflux, Domperon, Vomi", generic: "Domperidone", moa: "Peripheral D2 antagonist.", use: "Nausea, vomiting, dyspepsia." },
+            { brand: "Moxacil", alternative_brands: "Fimox, Tycil, Amox", generic: "Amoxicillin", moa: "Inhibits cell wall synthesis.", use: "RTI, UTI, dental abscess." },
+            { brand: "Cef-3", alternative_brands: "Triocim, Cefime, Denvar", generic: "Cefixime", moa: "3rd Gen Cephalosporin (Oral).", use: "Typhoid, UTI, RTI." },
+            { brand: "Klimax", alternative_brands: "Clindax, Dalacin, Clinda", generic: "Clindamycin", moa: "Lincosamide; inhibits 50S ribosomal subunit.", use: "Skin/soft tissue infections, dental infections, acne." },
+            { brand: "Amlocal", alternative_brands: "Camlodin, Amlodipine, Amlo", generic: "Amlodipine", moa: "Calcium channel blocker (CCB).", use: "Hypertension, angina." },
+            { brand: "Comet", alternative_brands: "Neoformin, Metfo, Informin", generic: "Metformin", moa: "Decreases hepatic glucose production.", use: "Type 2 Diabetes Mellitus (First line)." }
+        ];
+
+        const drugStems = [
+            { stem: "cillin", type: "suffix", generic: "Penicillin Antibiotic", moa: "Inhibits bacterial cell wall synthesis.", use: "Bacterial infections (RTI, UTI, Skin)." },
+            { stem: "cef", type: "prefix", generic: "Cephalosporin Antibiotic", moa: "Inhibits bacterial cell wall synthesis.", use: "Various bacterial infections." },
+            { stem: "floxacin", type: "suffix", generic: "Fluoroquinolone Antibiotic", moa: "Inhibits bacterial DNA gyrase.", use: "Severe bacterial infections (UTI, Typhoid, RTI)." },
+            { stem: "mycin", type: "suffix", generic: "Macrolide / Aminoglycoside Antibiotic", moa: "Inhibits bacterial protein synthesis.", use: "Bacterial infections." },
+            { stem: "prazole", type: "suffix", generic: "Proton Pump Inhibitor (PPI)", moa: "Irreversibly inhibits H+/K+ ATPase (proton pump).", use: "Acidity, GERD, Peptic Ulcers." },
+            { stem: "sartan", type: "suffix", generic: "Angiotensin II Receptor Blocker (ARB)", moa: "Blocks angiotensin II receptors, causing vasodilation.", use: "Hypertension (High BP), Heart Failure." }
+        ];
+
+        // =========================================================================
+        // UI & STATE LOGIC
+        // =========================================================================
+        
+        let language = 'EN';
+        let isProcessing = false;
+        let timerInterval;
+        let seconds = 0;
+
+        const UI_TEXT = {
+            EN: { 
+                greeting: "Clinical Dashboard", sub: "Advanced Long Case & Prescription generation.", 
+                btnText: "Analyze & Prescribe", scanBtn: "Scan Report", 
+                drugTitle: "MedEx & DIMS Directory", drugPlaceholder: "Search medicine to fetch details...",
+                caseTitle: "Case Analysis", casePlaceholder: "Type patient symptoms, history, or findings here...",
+                analyzing: "Analyzing Case...", scanning: "Scanning Report (OCR)...", clear: "Clear",
+                pharma: "How it works (Pharmacology)", indications: "When Doctors Prescribe", dose: "Dosage", sideEffects: "Side Effects", altBrands: "Other Popular Brands",
+                viewMedex: "View on MedEx BD"
+            },
+            BN: { 
+                greeting: "ক্লিনিক্যাল ড্যাশবোর্ড", sub: "অ্যাডভান্সড লং কেস এবং প্রেসক্রিপশন জেনারেশন।", 
+                btnText: "অ্যানালাইজ করুন", scanBtn: "রিপোর্ট স্ক্যান", 
+                drugTitle: "MedEx ও DIMS ডিরেক্টরি", drugPlaceholder: "মেডিসিনের নাম লিখে বিস্তারিত খুঁজুন...",
+                caseTitle: "কেস ডেটা এন্ট্রি", casePlaceholder: "রোগীর লক্ষণ, হিস্ট্রি বা রিপোর্ট এখানে লিখুন...",
+                analyzing: "অ্যানালাইসিস হচ্ছে...", scanning: "স্ক্যান হচ্ছে (OCR)...", clear: "মুছুন",
+                pharma: "কিভাবে কাজ করে (MOA)", indications: "ডাক্তাররা কখন দেন", dose: "সাধারণ মাত্রা (ডোজ)", sideEffects: "পার্শ্বপ্রতিক্রিয়া", altBrands: "অন্যান্য জনপ্রিয় ব্র্যান্ড",
+                viewMedex: "মেডএক্স-এ দেখুন"
+            }
+        };
+
+        lucide.createIcons();
+
+        function updateNetworkStatus() {
+            const statusEl = document.getElementById('network-status');
+            if (!statusEl) return;
+            if (navigator.onLine) {
+                statusEl.innerHTML = `<span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span><span class="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Online / Cloud AI</span>`;
+            } else {
+                statusEl.innerHTML = `<span class="w-2 h-2 bg-amber-500 rounded-full"></span><span class="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Offline / Local AI</span>`;
+            }
+        }
+        window.addEventListener('online', updateNetworkStatus);
+        window.addEventListener('offline', updateNetworkStatus);
+
+        function toggleSettings() {
+            const modal = document.getElementById('settings-modal');
+            const content = document.getElementById('settings-content');
+            const input = document.getElementById('api-key-input');
+            
+            if (modal.classList.contains('hidden')) {
+                modal.classList.remove('hidden');
+                setTimeout(() => {
+                    content.classList.remove('scale-95', 'opacity-0');
+                    content.classList.add('scale-100', 'opacity-100');
+                }, 10);
+                input.value = localStorage.getItem('meson_api_key') || "";
+            } else {
+                content.classList.remove('scale-100', 'opacity-100');
+                content.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => modal.classList.add('hidden'), 200);
+            }
+        }
+
+        function saveSettings() {
+            const key = document.getElementById('api-key-input').value.trim();
+            localStorage.setItem('meson_api_key', key);
+            toggleSettings();
+            if (key) {
+                alert(language === 'EN' ? "API Key saved successfully!" : "এপিআই কি সফলভাবে সেভ হয়েছে!");
+            } else {
+                alert(language === 'EN' ? "Custom API Key cleared. Using default environment." : "কাস্টম এপিআই কি রিমুভ করা হয়েছে।");
+            }
+        }
+
+        function toggleLanguage() {
+            language = language === 'EN' ? 'BN' : 'EN';
+            const langBtn = document.getElementById('lang-btn');
+            langBtn.innerText = language;
+            
+            document.getElementById('greeting').innerText = UI_TEXT[language].greeting;
+            document.getElementById('greeting-sub').innerText = UI_TEXT[language].sub;
+            document.getElementById('btn-text').innerText = UI_TEXT[language].btnText;
+            document.getElementById('scan-btn-ui').innerHTML = `<i data-lucide="camera" class="w-5 h-5"></i> ${UI_TEXT[language].scanBtn}`;
+            document.getElementById('drug-title').innerText = UI_TEXT[language].drugTitle;
+            document.getElementById('drug-search').placeholder = UI_TEXT[language].drugPlaceholder;
+            document.getElementById('case-title').innerText = UI_TEXT[language].caseTitle;
+            document.getElementById('case-input').placeholder = UI_TEXT[language].casePlaceholder;
+            document.getElementById('clear-btn').innerHTML = `<i data-lucide="trash-2" class="w-4 h-4 inline-block mr-1"></i>${UI_TEXT[language].clear}`;
+            
+            if(document.getElementById('drug-search').value.trim() !== '') handleDrugSearch();
+            lucide.createIcons();
+        }
+
+        function clearCase() {
+            document.getElementById('case-input').value = "";
+            document.getElementById('output-container').innerHTML = "";
+            localStorage.removeItem('meson_last_case');
+        }
+
+        window.onload = () => {
+            updateNetworkStatus();
+
+            // Password Check Logic (Disabled as requested)
+            document.getElementById('auth-modal').classList.add('hidden');
+
+            const savedInput = localStorage.getItem('meson_last_input');
+            const savedOutput = localStorage.getItem('meson_last_case');
+            if (savedInput) document.getElementById('case-input').value = savedInput;
+            if (savedOutput) document.getElementById('output-container').innerHTML = savedOutput;
+            lucide.createIcons();
+        };
+
+        function checkPassword() {
+            const pass = document.getElementById('app-password-input').value;
+            if (pass === 'mesontalk') {
+                localStorage.setItem('meson_device_unlocked', 'true');
+                document.getElementById('auth-modal').classList.add('hidden');
+            } else {
+                document.getElementById('auth-error').classList.remove('hidden');
+            }
+        }
+
+        // =========================================================================
+        // TIMER & LOADING LOGIC
+        // =========================================================================
+        function startTimer() {
+            seconds = 0;
+            const display = document.getElementById('timer-display');
+            if (display) display.innerText = `Elapsed: 0s`;
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                seconds++;
+                if (display) display.innerText = `Elapsed: ${seconds}s`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+        }
+
+        function setLoading(isLoading, text) {
+            const overlay = document.getElementById('loading-overlay');
+            const btn = document.getElementById('action-btn');
+            const loadingText = document.getElementById('loading-text');
+            
+            if (text) loadingText.innerText = text;
+            
+            if (isLoading) {
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex');
+                if(btn) { btn.disabled = true; btn.classList.add('opacity-50'); }
+                startTimer();
+            } else {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                if(btn) { btn.disabled = false; btn.classList.remove('opacity-50'); }
+                stopTimer();
+            }
+        }
+
+        // =========================================================================
+        // API FETCH HELPER (WITH EXPONENTIAL BACKOFF RETRY)
+        // =========================================================================
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return response;
+                    
+                    // Specific handling to prevent console crash on API exhaustion
+                    if (response.status === 429 || response.status >= 500) {
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2; 
+                    } else {
+                        return response; // 400, 401, 403, 404 returns immediately
+                    }
+                } catch(e) {
+                    if (i === maxRetries - 1) throw e;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2; 
+                }
+            }
+            return { ok: false, status: 429 }; // Force 429 status if all retries fail
+        }
+
+        // =========================================================================
+        // DRUG SEARCH LOGIC (HYBRID MEDEX INTEGRATION)
+        // =========================================================================
+        let searchTimeout;
+        function handleDrugSearch() {
+            const query = document.getElementById('drug-search').value.toLowerCase().trim();
+            const container = document.getElementById('drug-results');
+            
+            if (!query) {
+                container.innerHTML = '';
+                container.classList.add('hidden');
+                clearTimeout(searchTimeout);
+                return;
+            }
+
+            // 1. Strict DIMS Local Match (INSTANT 0ms Delay)
+            const strictMatches = offlineDrugDB.filter(d => d.brand.toLowerCase().includes(query) || d.generic.toLowerCase().includes(query));
+            if (strictMatches.length > 0) {
+                clearTimeout(searchTimeout); 
+                renderDrugs(strictMatches, container, language === 'EN' ? 'Local DB' : 'লোকাল ডিবি', 'bg-slate-800 text-white');
+                return;
+            }
+
+            // Show loading instantly if not found locally
+            container.innerHTML = `<div class="col-span-full p-6 bg-indigo-50 border-2 border-dashed border-indigo-200 rounded-2xl flex flex-col items-center justify-center">
+                <div class="loader-ring mb-3 !w-6 !h-6 !border-4 !border-indigo-200 !border-t-indigo-600"></div>
+                <p class="text-indigo-600 font-bold text-[10px] uppercase tracking-widest animate-pulse">${language === 'EN' ? 'Fetching from MedEx BD Cloud...' : 'মেডএক্স ক্লাউড থেকে তথ্য আনা হচ্ছে...'}</p>
+            </div>`;
+            container.classList.remove('hidden');
+
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(async () => {
+                const customKey = localStorage.getItem('meson_api_key');
+                const apiKey = customKey ? customKey : canvasApiKey;
+                const apiModel = customKey ? "gemini-1.5-flash" : "gemini-2.5-flash-preview-09-2025"; 
+                let cloudSuccess = false;
+
+                // 2. Cloud AI Match
+                if (navigator.onLine && apiKey) {
+                    const prompt = `
+                    Persona: You are MedEx BD Data Provider.
+                    Task: User searched for "${query}". Retrieve the authentic details for this medicine available in Bangladesh exactly as it appears on medex.com.bd.
+                    CRITICAL: If the user searches a generic name, or even a brand name, provide 4-5 OTHER popular brand names available in Bangladesh for the same generic.
+                    STRICT RULE: If this is NOT a real medicine, or you are not absolutely sure about its MedEx BD details, you MUST return {"found": false}. DO NOT guess or hallucinate fake medicines.
+                    Language: ${language}. If BN, translate 'pharmacology', 'indications', 'dosage', and 'side_effects' into clear, easy-to-understand Bengali (like a doctor explaining to a patient).
+                    Output strictly valid JSON ONLY:
+                    {
+                        "found": true,
+                        "brand": "Exact BD Brand Name (e.g. Napa) or N/A",
+                        "generic": "Exact Generic Name",
+                        "alternative_brands": "Comma-separated list of other popular BD brands for this generic",
+                        "pharmacology": "Detailed but simple explanation of how this medicine works inside the body",
+                        "indications": "Clear explanation of when and why doctors prescribe this",
+                        "dosage": "Standard Adult Dosage",
+                        "side_effects": "Common Side Effects"
+                    }`;
+
+                    try {
+                        const url = `https://generativelanguage.googleapis.com/v1beta/models/${apiModel}:generateContent?key=${apiKey}`;
+                        const response = await fetchWithRetry(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: query }] }],
+                                systemInstruction: { parts: [{ text: prompt }] },
+                                generationConfig: { responseMimeType: "application/json" }
+                            })
+                        }, 2); 
+
+                        if (response && response.ok) {
+                            const data = await response.json();
+                            if (data.candidates && data.candidates[0].content) {
+                                let rawText = data.candidates[0].content.parts[0].text;
+                                let match = rawText.match(/\{[\s\S]*\}/);
+                                if (match) {
+                                    const parsedData = JSON.parse(match[0]);
+                                    if (parsedData.found && parsedData.generic && parsedData.generic !== "N/A") {
+                                        renderDrugs([parsedData], container, language === 'EN' ? 'MedEx Cloud Data' : 'মেডএক্স ডাটা', 'bg-indigo-600 text-white shadow-md shadow-indigo-200');
+                                        cloudSuccess = true;
+                                        return; 
+                                    }
+                                }
+                            }
+                        } else if (response && customKey) {
+                            // Show explicit error if user's custom API key fails
+                            if (response.status === 400 || response.status === 403) {
+                                container.innerHTML = `<div class="col-span-full p-4 bg-rose-50 border-2 border-dashed border-rose-200 rounded-2xl text-center text-sm text-rose-600 font-bold">⚠️ ${language === 'EN' ? 'Invalid API Key! Please check Settings.' : 'সেটিংসে দেওয়া API Key টি ভুল!'}</div>`;
+                                container.classList.remove('hidden');
+                                return;
+                            } else if (response.status === 429) {
+                                container.innerHTML = `<div class="col-span-full p-4 bg-amber-50 border-2 border-dashed border-amber-200 rounded-2xl text-center text-sm text-amber-600 font-bold">⚠️ ${language === 'EN' ? 'API Rate Limit Exceeded.' : 'আপনার API Key এর লিমিট শেষ!'}</div>`;
+                                container.classList.remove('hidden');
+                                return;
+                            } else if (response.status === 404) {
+                                container.innerHTML = `<div class="col-span-full p-4 bg-rose-50 border-2 border-dashed border-rose-200 rounded-2xl text-center text-sm text-rose-600 font-bold">⚠️ ${language === 'EN' ? 'API Model not supported by your key.' : 'আপনার API Key তে এই মডেল সাপোর্ট করে না।'}</div>`;
+                                container.classList.remove('hidden');
+                                return;
+                            }
+                        }
+                    } catch(e) {
+                        console.warn("Cloud search gracefully skipped due to error.");
+                    }
+                }
+
+                // 3. Smart Heuristics Match (Offline Fallback)
+                if (!cloudSuccess) {
+                    let heuristicMatch = null;
+                    for (let rule of drugStems) {
+                        if ((rule.type === 'suffix' && query.endsWith(rule.stem)) || (rule.type === 'prefix' && query.startsWith(rule.stem)) || query.includes(rule.stem)) {
+                            heuristicMatch = rule; break;
+                        }
+                    }
+
+                    if (heuristicMatch) {
+                        const aiResult = [{ brand: language === 'EN' ? `Smart Analysis for "${query}"` : `"${query}" এর এঞ্জিন অ্যানালাইসিস`, generic: `Class: ${heuristicMatch.generic}`, moa: heuristicMatch.moa, use: heuristicMatch.use }];
+                        renderDrugs(aiResult, container, language === 'EN' ? 'Smart Engine' : 'স্মার্ট এঞ্জিন', 'bg-violet-500 text-white animate-pulse');
+                    } else {
+                        const msg = language === 'EN' ? `No match found for "${query}". Check internet or spelling.` : `"${query}" এর কোনো মিল পাওয়া যায়নি। ইন্টারনেট অথবা বানান চেক করুন।`;
+                        container.innerHTML = `<div class="col-span-full p-4 bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl text-center text-sm text-slate-500 font-medium">${msg}</div>`;
+                        container.classList.remove('hidden');
+                    }
+                }
+            }, 600); 
+        }
+
+        function renderDrugs(drugs, container, badgeText, badgeClass) {
+            container.innerHTML = drugs.map(d => {
+                let medexQuery = d.generic;
+                if(d.brand && d.brand !== 'N/A' && !d.brand.includes('Smart Analysis')) {
+                    medexQuery = d.brand.split(' / ')[0];
+                }
+                const medexLink = `https://medex.com.bd/search?search=${encodeURIComponent(medexQuery)}`;
+                
+                const moaLabel = UI_TEXT[language].pharma;
+                const useLabel = UI_TEXT[language].indications;
+                const doseLabel = UI_TEXT[language].dose;
+                const seLabel = UI_TEXT[language].sideEffects;
+
+                const moaText = d.pharmacology || d.moa || 'N/A';
+                const useText = d.indications || d.use || 'N/A';
+                const altBrands = d.alternative_brands || '';
+                
+                const altBrandsHtml = altBrands && altBrands !== 'N/A' 
+                    ? `<div class="mt-2 bg-indigo-50/70 p-2.5 rounded-xl border border-indigo-100">
+                        <span class="block text-[9px] font-bold uppercase text-indigo-500 mb-0.5">${UI_TEXT[language].altBrands}</span>
+                        <p class="text-xs font-bold text-indigo-800 leading-snug">${altBrands}</p>
+                       </div>`
+                    : '';
+
+                return `
+                <div class="bg-white p-5 rounded-3xl border border-slate-200 relative overflow-hidden group hover:border-indigo-300 transition-colors neo-shadow">
+                    <span class="absolute top-4 right-4 text-[9px] font-bold uppercase px-2 py-1 rounded-md ${badgeClass}">${badgeText}</span>
+                    <h4 class="font-black text-slate-800 text-lg pr-28 leading-tight">${d.generic}</h4>
+                    <p class="text-xs font-bold text-indigo-600 mb-2 mt-1">${d.brand}</p>
+                    
+                    ${altBrandsHtml}
+                    
+                    <div class="space-y-2 mt-3 text-[11px] leading-relaxed">
+                        <p class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-slate-700"><span class="block text-[9px] font-bold uppercase text-indigo-500 mb-0.5">${moaLabel}</span>${moaText}</p>
+                        <p class="bg-emerald-50 p-2.5 rounded-xl border border-emerald-100 text-emerald-800"><span class="block text-[9px] font-bold uppercase text-emerald-600 mb-0.5">${useLabel}</span>${useText}</p>
+                        
+                        ${d.dosage ? `<p class="bg-amber-50 p-2.5 rounded-xl border border-amber-100 text-amber-800"><span class="block text-[9px] font-bold uppercase text-amber-600 mb-0.5">${doseLabel}</span>${d.dosage}</p>` : ''}
+                        
+                        ${d.side_effects ? `<p class="bg-rose-50 p-2.5 rounded-xl border border-rose-100 text-rose-800"><span class="block text-[9px] font-bold uppercase text-rose-500 mb-0.5">${seLabel}</span>${d.side_effects}</p>` : ''}
+                    </div>
+                    
+                    <div class="mt-4 pt-4 border-t border-slate-100 flex justify-end">
+                        <a href="${medexLink}" target="_blank" class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-100 flex items-center gap-1.5 bg-indigo-50 px-3 py-2 rounded-lg transition-colors">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i> ${UI_TEXT[language].viewMedex}
+                        </a>
+                    </div>
+                </div>
+                `;
+            }).join('');
+            
+            container.classList.remove('hidden');
+            window.lucide.createIcons(); 
+        }
+
+        // =========================================================================
+        // AI CASE GENERATION LOGIC
+        // =========================================================================
+        
+        async function processOCR(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            setLoading(true, UI_TEXT[language].scanning);
+            try {
+                const res = await Tesseract.recognize(file, 'eng');
+                const text = res.data.text.trim();
+                document.getElementById('case-input').value = text;
+                
+                if(text.length > 5) {
+                    generateCase(); 
+                } else {
+                    setLoading(false);
+                    alert(language === 'EN' ? "No text detected." : "স্ক্যানে কোনো টেক্সট পাওয়া যায়নি।");
+                }
+            } catch (err) {
+                setLoading(false);
+                alert(language === 'EN' ? "OCR Scan failed." : "স্ক্যান ব্যর্থ হয়েছে।");
+            }
+        }
+
+        async function generateCase() {
+            const inputStr = document.getElementById('case-input').value.trim();
+            if (!inputStr) return alert(language === 'EN' ? "Please enter patient symptoms or history first." : "অনুগ্রহ করে রোগীর লক্ষণ আগে লিখুন।");
+
+            const customKey = localStorage.getItem('meson_api_key');
+            const apiKey = customKey ? customKey : canvasApiKey;
+            const apiModel = customKey ? "gemini-1.5-flash" : "gemini-2.5-flash-preview-09-2025"; 
+
+            setLoading(true, UI_TEXT[language].analyzing);
+            localStorage.setItem('meson_last_input', inputStr);
+
+            if (!navigator.onLine) {
+                setTimeout(() => {
+                    const mockData = createBasicOfflineCase(inputStr);
+                    renderCaseOutput(mockData);
+                    setLoading(false);
+                    alert(language === 'EN' ? "Offline mode active. Generated placeholder case." : "অফলাইন মোড। লোকাল ডেটা জেনারেট করা হয়েছে।");
+                }, 1000);
+                return;
+            }
+
+            const prompt = `
+                You are a highly skilled Senior Consultant Physician (MD, FRCP) in Bangladesh.
+                Task: Analyze the clinical input and generate an accurate medical case FAST.
+                
+                REQUIREMENT 1: Provide AT LEAST 4 to 6 Differential Diagnoses (DD). Rank 1 is the most likely. For the lower ranks, include less common but clinically possible conditions based on symptoms. DO NOT output fewer than 4 DDs.
+                REQUIREMENT 2: Provide a realistic prescription for EACH diagnosis containing 3 to 4 medicines.
+                REQUIREMENT 3: MUST use authentic Bangladeshi brand names (e.g., Napa, Seclo, Maxpro, Fexo).
+                REQUIREMENT 4: Keep MOA, Rationale, and Expected Benefit CONCISE (1 short sentence max). This is crucial to ensure very fast generation speed.
+                REQUIREMENT 5: LANGUAGE ENFORCEMENT -> The selected language is ${language}. 
+                If 'BN', ALL text values in the JSON (chief_complaints, hpi, examination, diagnosis, clinical_justification, red_flags, rx fields, investigations, follow_up) MUST be translated into clear, professional yet easy to understand Bengali. 
+                If 'EN', use English.
+                
+                OUTPUT FORMAT: You MUST return strictly valid JSON matching this exact structure. Do NOT wrap the JSON in markdown formatting like \`\`\`json. Just output the raw JSON object.
+                
+                {
+                    "long_case": {
+                        "chief_complaints": ["string", "string"],
+                        "hpi": "string",
+                        "examination": ["string", "string"]
+                    },
+                    "scenarios": [
+                        {
+                            "rank": 1,
+                            "diagnosis": "string",
+                            "clinical_justification": "string",
+                            "red_flags": ["string"],
+                            "rx": [
+                                {
+                                    "generic": "string",
+                                    "brand": "string",
+                                    "alt_medicine": "string",
+                                    "dose": "string",
+                                    "instruction": "string",
+                                    "duration": "string",
+                                    "moa": "string",
+                                    "rationale": "string",
+                                    "expected_benefit": "string"
+                                }
+                            ],
+                            "investigations": ["string"],
+                            "follow_up": "string"
+                        }
+                    ]
+                }
+            `;
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${apiModel}:generateContent?key=${apiKey}`;
+                const response = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: inputStr }] }],
+                        systemInstruction: { parts: [{ text: prompt }] },
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                }, 3); 
+
+                // Explicit Error Handling for User UI
+                if (response.status === 400) {
+                    alert(language === 'EN' ? "Invalid API Key! Please enter a valid key in Settings." : "আপনার এপিআই কি (API Key) ভুল! সেটিংসে গিয়ে সঠিক কি দিন।");
+                    return;
+                }
+                if (response.status === 404) {
+                    alert(language === 'EN' ? "API Model not found. Check your API key access." : "আপনার এপিআই কি-তে এই মডেলটির এক্সেস নেই।");
+                    return;
+                }
+                if (response.status === 429) {
+                    alert(language === 'EN' ? "API Rate Limit Exceeded. Your key ran out of quota." : "আপনার এপিআই কি-এর লিমিট শেষ! দয়া করে নতুন কি ব্যবহার করুন অথবা কিছুক্ষণ অপেক্ষা করুন।");
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                // Check if AI blocked it for safety
+                if (data.candidates && data.candidates[0].finishReason === 'SAFETY') {
+                    alert(language === 'EN' ? "Request blocked by AI Safety filters." : "নিরাপত্তাজনিত কারণে এআই এই রিকোয়েস্টটি বাতিল করেছে।");
+                    return;
+                }
+
+                if (!data.candidates || !data.candidates[0].content) {
+                    throw new Error("API returned empty data.");
+                }
+
+                let rawText = data.candidates[0].content.parts[0].text;
+                
+                let match = rawText.match(/\{[\s\S]*\}/);
+                if (!match) throw new Error("Invalid response format from AI");
+                
+                const parsedData = JSON.parse(match[0]);
+                renderCaseOutput(parsedData);
+                
+            } catch (error) {
+                console.error(error);
+                alert(language === 'EN' ? "Analysis failed. Please check input and try again." : "অ্যানালাইসিস ব্যর্থ হয়েছে। দয়া করে আবার চেষ্টা করুন।");
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function renderCaseOutput(data) {
+            const container = document.getElementById('output-container');
+            container.innerHTML = "";
+
+            const labels = language === 'EN' ? {
+                caseTitle: "Patient Long Case", cc: "Chief Complaints", oe: "On Examination (Suggested)", hpi: "History of Present Illness",
+                rank: "Rank", clinJust: "Clinical Justification", inv: "Investigations", redFlags: "Red Flags", 
+                followUp: "Follow up", rx: "Rx.", moa: "MOA", why: "Why Prescribed", benefit: "Benefit", alt: "Alt"
+            } : {
+                caseTitle: "রোগীর লং কেস", cc: "প্রধান সমস্যাসমূহ", oe: "শারীরিক পরীক্ষা (সম্ভাব্য)", hpi: "বর্তমান রোগের ইতিহাস",
+                rank: "র‍্যাংক", clinJust: "ক্লিনিক্যাল কারণ", inv: "প্রয়োজনীয় টেস্ট", redFlags: "সতর্ক সংকেত (রেড ফ্ল্যাগ)", 
+                followUp: "উপদেশ ও ফলো-আপ", rx: "Rx.", moa: "কিভাবে কাজ করে", why: "কেন দেওয়া হলো", benefit: "কি লাভ হবে", alt: "বিকল্প"
+            };
+
+            const caseHtml = `
+                <div class="bg-white rounded-3xl p-8 border border-slate-200 border-t-8 border-t-slate-800 neo-shadow animate-in fade-in duration-500">
+                    <div class="flex items-center gap-3 mb-6 pb-4 border-b border-slate-100">
+                        <div class="p-2 bg-slate-100 rounded-lg"><i data-lucide="clipboard-list" class="w-6 h-6 text-slate-700"></i></div>
+                        <h3 class="text-xl font-bold text-slate-800 uppercase tracking-wide">${labels.caseTitle}</h3>
+                    </div>
+                    <div class="grid md:grid-cols-2 gap-8 mb-6">
+                        <div>
+                            <h4 class="text-[10px] font-black uppercase text-indigo-500 tracking-widest mb-3">${labels.cc}</h4>
+                            <ul class="space-y-2 text-sm text-slate-700 font-medium">
+                                ${data.long_case.chief_complaints.map(c => `<li class="flex gap-2"><span class="text-indigo-400">•</span>${c}</li>`).join('')}
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 class="text-[10px] font-black uppercase text-indigo-500 tracking-widest mb-3">${labels.oe}</h4>
+                            <ul class="space-y-2 text-sm text-slate-600">
+                                ${data.long_case.examination.map(e => `<li class="flex gap-2"><span class="text-slate-400">→</span>${e}</li>`).join('')}
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 rounded-2xl p-5 border border-slate-100">
+                        <h4 class="text-[10px] font-black uppercase text-slate-500 tracking-widest mb-2">${labels.hpi}</h4>
+                        <p class="text-sm text-slate-700 leading-relaxed italic">"${data.long_case.hpi}"</p>
+                    </div>
+                </div>
+            `;
+            container.innerHTML += caseHtml;
+
+            data.scenarios.forEach((sc, index) => {
+                const isPrimary = index === 0;
+                
+                const rxList = sc.rx.map((r, i) => `
+                    <div class="mb-6 last:mb-0 relative pl-4 border-l-2 border-slate-200 hover:border-indigo-400 transition-colors">
+                        <div class="absolute -left-[9px] top-1 w-4 h-4 bg-white border-2 border-slate-300 rounded-full"></div>
+                        <div class="flex justify-between items-start mb-1">
+                            <div>
+                                <h5 class="text-lg font-black text-slate-800">${i + 1}. ${r.generic}</h5>
+                                <div class="flex items-center gap-2 mt-0.5">
+                                    <span class="text-xs font-bold text-indigo-600">${r.brand}</span>
+                                    ${r.alt_medicine && r.alt_medicine.toLowerCase() !== 'none' ? `<span class="text-[9px] bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded font-bold uppercase">${labels.alt}: ${r.alt_medicine}</span>` : ''}
+                                </div>
+                            </div>
+                            <span class="text-[10px] bg-slate-100 px-2 py-1 rounded-md font-bold text-slate-600 uppercase tracking-wider">${r.duration}</span>
+                        </div>
+                        <p class="text-sm font-bold text-slate-700 mt-2">${r.dose} <span class="text-xs font-normal text-slate-500 ml-1">(${r.instruction})</span></p>
+                        
+                        <div class="mt-3 bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-1.5 text-[11px] leading-relaxed">
+                            <p><strong class="text-indigo-500 uppercase tracking-wider text-[9px] block">${labels.moa}:</strong> <span class="text-slate-700">${r.moa}</span></p>
+                            <p><strong class="text-slate-500 uppercase tracking-wider text-[9px] block">${labels.why}:</strong> <span class="text-slate-700">${r.rationale}</span></p>
+                            <p><strong class="text-emerald-600 uppercase tracking-wider text-[9px] block">${labels.benefit}:</strong> <span class="text-emerald-700">${r.expected_benefit}</span></p>
+                        </div>
+                    </div>
+                `).join('');
+
+                const rxHtml = `
+                    <div class="${isPrimary ? 'prescription-bg border-2 border-indigo-100' : 'bg-white border border-slate-200 opacity-90 hover:opacity-100'} rounded-3xl p-8 neo-shadow transition-all">
+                        <div class="flex items-center gap-3 mb-6 pb-4 border-b ${isPrimary ? 'border-indigo-100' : 'border-slate-100'}">
+                            <span class="${isPrimary ? 'bg-indigo-600' : 'bg-slate-800'} text-white px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest">${labels.rank} ${sc.rank}</span>
+                            <h3 class="text-xl font-bold ${isPrimary ? 'text-indigo-900' : 'text-slate-800'}">${sc.diagnosis}</h3>
+                        </div>
+                        
+                        <p class="text-sm text-slate-600 italic mb-6">${labels.clinJust}: ${sc.clinical_justification}</p>
+
+                        <div class="grid md:grid-cols-3 gap-8">
+                            <div class="md:col-span-1 space-y-6">
+                                <div>
+                                    <h4 class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 flex items-center gap-1.5"><i data-lucide="microscope" class="w-4 h-4 text-slate-500"></i> ${labels.inv}</h4>
+                                    <ul class="text-xs text-slate-700 space-y-2">
+                                        ${sc.investigations.map(inv => `<li class="pb-1 border-b border-slate-100">${inv}</li>`).join('')}
+                                    </ul>
+                                </div>
+                                <div class="bg-amber-50 p-4 rounded-2xl border border-amber-100">
+                                    <h4 class="text-[10px] font-black uppercase text-amber-600 tracking-widest mb-2 flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4"></i> ${labels.redFlags}</h4>
+                                    <ul class="text-xs text-amber-800 space-y-1">
+                                        ${sc.red_flags.map(f => `<li>• ${f}</li>`).join('')}
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h4 class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-2">${labels.followUp}</h4>
+                                    <p class="text-[11px] text-slate-600">${sc.follow_up}</p>
+                                </div>
+                            </div>
+                            
+                            <div class="md:col-span-2">
+                                <h2 class="text-3xl font-black italic text-slate-300 mb-6">${labels.rx}</h2>
+                                <div>${rxList}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += rxHtml;
+            });
+
+            localStorage.setItem('meson_last_case', container.innerHTML);
+            lucide.createIcons();
+            window.scrollTo({ top: container.offsetTop - 30, behavior: 'smooth' });
+        }
+
+        function createBasicOfflineCase(input) {
+            return {
+                long_case: { chief_complaints: [language === 'EN' ? "General symptoms based on input" : "সাধারণ লক্ষণসমূহ"], hpi: `${language === 'EN' ? 'Patient reported' : 'রোগীর বক্তব্য'}: ${input.substring(0, 50)}...`, examination: [language === 'EN' ? "Vitals check advised." : "ভাইটালস চেক করা প্রয়োজন।"] },
+                scenarios: [{
+                    rank: 1, diagnosis: language === 'EN' ? "Offline Provisional Diagnosis" : "অফলাইন প্রাথমিক ডায়াগনোসিস", clinical_justification: language === 'EN' ? "System is offline. Basic matching used." : "সিস্টেম অফলাইনে আছে।", red_flags: [language === 'EN' ? "Monitor for severe symptoms." : "সতর্ক লক্ষণ খেয়াল রাখুন।"],
+                    rx: [
+                        { generic: "Paracetamol", brand: "Napa", alt_medicine: "Reset", dose: "500mg", instruction: language === 'EN' ? "If fever/pain" : "জ্বর বা ব্যথায়", duration: "3 Days", moa: language === 'EN' ? "Central COX inhibitor" : "কেন্দ্রীয় স্নায়ুতন্ত্রে কাজ করে", rationale: language === 'EN' ? "Symptom relief" : "লক্ষণ কমানোর জন্য", expected_benefit: language === 'EN' ? "Reduces pain/fever" : "জ্বর এবং ব্যথা কমায়" }
+                    ],
+                    investigations: ["CBC"], follow_up: language === 'EN' ? "Consult in person." : "সরাসরি ডাক্তার দেখান।"
+                }]
+            };
+        }
+    </script>
+</body>
+</html>
